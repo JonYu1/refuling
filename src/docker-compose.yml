@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  # MySQL数据库
+  mysql:
+    image: mysql:8.0
+    container_name: refueling-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: refueling_db
+      MYSQL_USER: refueling_user
+      MYSQL_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    restart: always
+
+  # Redis缓存
+  redis:
+    image: redis:7-alpine
+    container_name: refueling-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: always
+
+  # 后端应用
+  backend:
+    build: .
+    container_name: refueling-backend
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/refueling_db?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: refueling_user
+      SPRING_DATASOURCE_PASSWORD: refueling123
+      SPRING_REDIS_HOST: redis
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+    depends_on:
+      - mysql
+      - redis
+    restart: always
+
+  # Nginx反向代理
+  nginx:
+    image: nginx:alpine
+    container_name: refueling-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/ssl:/etc/nginx/ssl
+      - ./uploads:/usr/share/nginx/html/uploads
+    depends_on:
+      - backend
+    restart: always
+
+volumes:
+  mysql_data:
+  redis_data:
